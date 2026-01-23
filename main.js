@@ -226,7 +226,7 @@ function releaseWakeLock() {
 
 function stopLiveTracking() {
   if (liveTrackingInterval) {
-    clearInterval(liveTrackingInterval);
+    clearTimeout(liveTrackingInterval);
     liveTrackingInterval = null;
   }
   if (activeBusMarker) {
@@ -253,6 +253,9 @@ window.initMap = async () => {
     gestureHandling: 'greedy',
     styles: MAP_STYLES
   });
+
+  // Pre-compute marker icons now that Maps API is loaded
+  initMarkerIcons();
 
   map.addListener('click', () => closeSheet());
   
@@ -317,6 +320,15 @@ function drawRouteLine(encodedPath) {
 async function startLiveTracking(tripRef) {
   stopLiveTracking();
 
+  let lastPos = null;
+  let stationaryCount = 0;
+  const BASE_INTERVAL = 5000;
+  const MAX_INTERVAL = 15000;
+
+  const scheduleNext = (interval) => {
+    liveTrackingInterval = setTimeout(updatePosition, interval);
+  };
+
   const updatePosition = async () => {
     try {
       const res = await fetch(CONFIG.URLS.LIVE_VM);
@@ -332,7 +344,21 @@ async function startLiveTracking(tripRef) {
         const pos = { lat: vehicle.latitude, lng: vehicle.longitude };
         const rotation = vehicle.bearing || 0;
 
-        // Use requestAnimationFrame for smoother marker updates
+        // Check if vehicle moved (adaptive polling)
+        const moved = !lastPos ||
+          Math.abs(pos.lat - lastPos.lat) > 0.0001 ||
+          Math.abs(pos.lng - lastPos.lng) > 0.0001;
+
+        if (moved) {
+          stationaryCount = 0;
+          lastPos = pos;
+        } else {
+          stationaryCount++;
+        }
+
+        // Increase interval if stationary, up to max
+        const nextInterval = Math.min(BASE_INTERVAL + (stationaryCount * 2000), MAX_INTERVAL);
+
         requestAnimationFrame(() => {
           if (!activeBusMarker) {
             activeBusMarker = new google.maps.Marker({
@@ -353,70 +379,96 @@ async function startLiveTracking(tripRef) {
             activeBusMarker.setIcon(icon);
           }
         });
+
+        scheduleNext(nextInterval);
+      } else {
+        // Vehicle not found, retry with backoff
+        scheduleNext(Math.min(BASE_INTERVAL + (stationaryCount * 2000), MAX_INTERVAL));
+        stationaryCount++;
       }
-    } catch (err) { handleError("Live Tracker", err); }
+    } catch (err) {
+      handleError("Live Tracker", err);
+      // On error, retry with longer interval
+      scheduleNext(MAX_INTERVAL);
+    }
   };
 
   updatePosition();
-  liveTrackingInterval = setInterval(updatePosition, 5000);
 }
 
 // ==========================================
 // DATA FETCHING
 // ==========================================
+let fetchStopsPromise = null; // Track in-flight request for deduplication
+
 async function fetchStops() {
+  // Deduplicate: if fetch already in progress, wait for it instead of starting new one
+  if (fetchStopsPromise) {
+    return fetchStopsPromise;
+  }
+
   const loader = document.getElementById('loader');
   loader?.classList.remove('hidden');
 
   if (stopFetchController) stopFetchController.abort();
   stopFetchController = new AbortController();
 
-  try {
-    const cachedTime = localStorage.getItem(CONFIG.CACHE.KEY_TIME);
-    const cachedData = localStorage.getItem(CONFIG.CACHE.KEY_DATA);
-    const now = Date.now();
+  fetchStopsPromise = (async () => {
+    try {
+      const cachedTime = localStorage.getItem(CONFIG.CACHE.KEY_TIME);
+      const cachedData = localStorage.getItem(CONFIG.CACHE.KEY_DATA);
+      const now = Date.now();
 
-    if ((cachedData && cachedTime && (now - parseInt(cachedTime, 10) < CONFIG.CACHE.DURATION_MS)) || !navigator.onLine) {
-      if (cachedData) processStops(JSON.parse(cachedData));
-    } else {
-      const response = await fetchWithRetry(CONFIG.URLS.STOPS, { signal: stopFetchController.signal });
-      const data = await response.json();
-      localStorage.setItem(CONFIG.CACHE.KEY_DATA, JSON.stringify(data));
-      localStorage.setItem(CONFIG.CACHE.KEY_TIME, now.toString());
-      processStops(data);
+      if ((cachedData && cachedTime && (now - parseInt(cachedTime, 10) < CONFIG.CACHE.DURATION_MS)) || !navigator.onLine) {
+        if (cachedData) processStops(JSON.parse(cachedData));
+      } else {
+        const response = await fetchWithRetry(CONFIG.URLS.STOPS, { signal: stopFetchController.signal });
+        const data = await response.json();
+        localStorage.setItem(CONFIG.CACHE.KEY_DATA, JSON.stringify(data));
+        localStorage.setItem(CONFIG.CACHE.KEY_TIME, now.toString());
+        processStops(data);
+      }
+      updateStopsOnMap();
+    } catch (err) {
+      handleError("GTFS Fetch", err);
+    } finally {
+      loader?.classList.add('hidden');
+      stopFetchController = null;
+      fetchStopsPromise = null; // Clear so next call can proceed
     }
-    updateStopsOnMap();
-  } catch (err) {
-    handleError("GTFS Fetch", err);
-  } finally {
-    loader?.classList.add('hidden');
-    stopFetchController = null; // Cleanup controller reference
-  }
+  })();
+
+  return fetchStopsPromise;
 }
 
 function processStops(data) {
   allStops = Object.keys(data).map(key => ({ ...data[key], stop_id: key }));
 }
 
+// Pre-compute all marker icon variations at startup (called after Maps loads)
+function initMarkerIcons() {
+  const variations = [
+    { key: 'n', selected: false, favorite: false, color: '#3b82f6', stroke: '#1e40af', scale: 8 },
+    { key: 'f', selected: false, favorite: true, color: '#fbbf24', stroke: '#d97706', scale: 10 },
+    { key: 'sn', selected: true, favorite: false, color: '#22c55e', stroke: '#16a34a', scale: 12 },
+    { key: 'sf', selected: true, favorite: true, color: '#22c55e', stroke: '#16a34a', scale: 12 },
+  ];
+
+  variations.forEach(v => {
+    markerIconCache.set(v.key, {
+      path: google.maps.SymbolPath.CIRCLE,
+      fillColor: v.color,
+      fillOpacity: 1,
+      strokeColor: v.stroke,
+      strokeWeight: 2,
+      scale: v.scale,
+    });
+  });
+}
+
 function getMarkerIcon(isSelected, isFavorite) {
-  // Cache key based on state
   const key = `${isSelected ? 's' : ''}${isFavorite ? 'f' : 'n'}`;
-
-  if (markerIconCache.has(key)) {
-    return markerIconCache.get(key);
-  }
-
-  const icon = {
-    path: google.maps.SymbolPath.CIRCLE,
-    fillColor: isSelected ? '#22c55e' : (isFavorite ? '#fbbf24' : '#3b82f6'),
-    fillOpacity: 1,
-    strokeColor: isSelected ? '#16a34a' : (isFavorite ? '#d97706' : '#1e40af'),
-    strokeWeight: 2,
-    scale: isSelected ? 12 : (isFavorite ? 10 : 8),
-  };
-
-  markerIconCache.set(key, icon);
-  return icon;
+  return markerIconCache.get(key);
 }
 
 function updateStopsOnMap(centerPoint = map.getCenter()) {

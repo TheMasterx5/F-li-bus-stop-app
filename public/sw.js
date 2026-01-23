@@ -1,5 +1,6 @@
-const CACHE_NAME = 'foli-cache-v4';
-const DATA_CACHE = 'foli-data-cache-v2';
+const CACHE_NAME = 'foli-cache-v5';
+const DATA_CACHE = 'foli-data-cache-v3';
+const MAX_DATA_CACHE_SIZE = 50; // Max number of API responses to cache
 const ASSETS = [
   '/',
   '/index.html',
@@ -7,6 +8,17 @@ const ASSETS = [
   '/main.js',
   '/manifest.json'
 ];
+
+// Trim cache to max size (removes oldest entries first)
+async function trimCache(cacheName, maxSize) {
+  const cache = await caches.open(cacheName);
+  const keys = await cache.keys();
+  if (keys.length > maxSize) {
+    // Delete oldest entries (first in list)
+    const toDelete = keys.slice(0, keys.length - maxSize);
+    await Promise.all(toDelete.map(key => cache.delete(key)));
+  }
+}
 
 self.addEventListener('install', (e) => {
   // Skip waiting to activate new SW immediately
@@ -42,6 +54,8 @@ self.addEventListener('fetch', (e) => {
             // If good response, update cache and return
             if (response.status === 200) {
               cache.put(e.request, response.clone());
+              // Trim cache in background to prevent unbounded growth
+              trimCache(DATA_CACHE, MAX_DATA_CACHE_SIZE);
             }
             return response;
           })
