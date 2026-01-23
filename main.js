@@ -35,16 +35,45 @@ const CONFIG = {
 };
 
 const MAP_STYLES = [
-  { elementType: 'geometry', stylers: [{ color: '#1a1d2e' }] },
-  { elementType: 'labels.text.stroke', stylers: [{ color: '#1a1d2e' }] },
-  { elementType: 'labels.text.fill', stylers: [{ color: '#6b7280' }] },
-  { featureType: 'administrative', elementType: 'geometry.stroke', stylers: [{ color: '#374151' }] },
-  { featureType: 'poi', elementType: 'geometry', stylers: [{ color: '#242838' }] },
-  { featureType: 'poi.park', elementType: 'geometry', stylers: [{ color: '#1f2937' }] },
-  { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#374151' }] },
-  { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#4b5563' }] },
-  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#0f172a' }] },
-  { featureType: 'poi', stylers: [{ visibility: 'off' }] },
+  // Base colors - richer dark theme
+  { elementType: 'geometry', stylers: [{ color: '#1c2a3a' }] },
+  { elementType: 'labels.text.stroke', stylers: [{ color: '#1c2a3a' }] },
+  { elementType: 'labels.text.fill', stylers: [{ color: '#93a3b8' }] },
+  // Administrative boundaries
+  { featureType: 'administrative', elementType: 'geometry.stroke', stylers: [{ color: '#4a6785' }] },
+  // Buildings and POIs - subtle purple tint
+  { featureType: 'poi', elementType: 'geometry', stylers: [{ color: '#2d3a4f' }] },
+  // Parks - vibrant green
+  { featureType: 'poi.park', elementType: 'geometry', stylers: [{ color: '#1a3a2a' }] },
+  { featureType: 'poi.park', elementType: 'labels.text.fill', stylers: [{ color: '#6abf8a' }] },
+  // Landscape/land use
+  { featureType: 'landscape.man_made', elementType: 'geometry', stylers: [{ color: '#253447' }] },
+  { featureType: 'landscape.natural', elementType: 'geometry', stylers: [{ color: '#1e3340' }] },
+  // Roads - better visibility
+  { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#3d5066' }] },
+  { featureType: 'road', elementType: 'labels.text.fill', stylers: [{ color: '#b8c5d6' }] },
+  { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#536b85' }] },
+  { featureType: 'road.highway', elementType: 'geometry.stroke', stylers: [{ color: '#1c2a3a' }] },
+  { featureType: 'road.arterial', elementType: 'geometry', stylers: [{ color: '#455a70' }] },
+  // Water - vibrant blue
+  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#193b4d' }] },
+  { featureType: 'water', elementType: 'labels.text.fill', stylers: [{ color: '#5a9cbf' }] },
+  // Show useful POIs with styled icons
+  { featureType: 'poi.business', stylers: [{ visibility: 'on' }] },
+  { featureType: 'poi.business', elementType: 'labels.text.fill', stylers: [{ color: '#d4a574' }] },
+  { featureType: 'poi.attraction', stylers: [{ visibility: 'on' }] },
+  { featureType: 'poi.attraction', elementType: 'labels.text.fill', stylers: [{ color: '#c9a0dc' }] },
+  { featureType: 'poi.school', stylers: [{ visibility: 'on' }] },
+  { featureType: 'poi.school', elementType: 'labels.text.fill', stylers: [{ color: '#8bb8d0' }] },
+  { featureType: 'poi.medical', stylers: [{ visibility: 'on' }] },
+  { featureType: 'poi.medical', elementType: 'labels.text.fill', stylers: [{ color: '#e57373' }] },
+  { featureType: 'poi.sports_complex', stylers: [{ visibility: 'on' }] },
+  { featureType: 'poi.sports_complex', elementType: 'labels.text.fill', stylers: [{ color: '#81c784' }] },
+  { featureType: 'poi.park', stylers: [{ visibility: 'on' }] },
+  // Hide government/place of worship to reduce clutter
+  { featureType: 'poi.government', stylers: [{ visibility: 'off' }] },
+  { featureType: 'poi.place_of_worship', stylers: [{ visibility: 'off' }] },
+  // Hide default transit (we show our own bus stops)
   { featureType: 'transit.station', stylers: [{ visibility: 'off' }] },
 ];
 
@@ -445,9 +474,13 @@ async function openStopSheet(stop) {
   sheet.classList.add('visible');
   document.querySelector('.fab-container')?.classList.add('sheet-open');
   
-  // Update map
+  // Update map - center stop in visible area above the sheet
   updateStopsOnMap();
   map.panTo({ lat: stop.stop_lat, lng: stop.stop_lon });
+
+  // Offset to center in visible area (sheet is 55vh, so offset by ~27.5% of screen)
+  const sheetOffset = window.innerHeight * 0.275;
+  map.panBy(0, sheetOffset);
   
   requestWakeLock();
   stopLiveTracking();
