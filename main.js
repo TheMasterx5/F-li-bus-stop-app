@@ -128,6 +128,13 @@ function isConnectionSlow() {
   return false;
 }
 
+// Escape HTML to prevent XSS
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
 async function fetchWithRetry(url, options = {}, retries = 3, backoff = 1000) {
   if (!navigator.onLine) {
     const statusEl = document.getElementById('network-status');
@@ -138,12 +145,20 @@ async function fetchWithRetry(url, options = {}, retries = 3, backoff = 1000) {
     throw new Error('Offline');
   }
 
+  // Create timeout controller if none provided
+  const timeoutMs = 10000; // 10 second timeout
+  const controller = options.signal ? null : new AbortController();
+  const timeoutId = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  const signal = options.signal || controller?.signal;
+
   try {
-    const res = await fetch(url, options);
+    const res = await fetch(url, { ...options, signal });
+    if (timeoutId) clearTimeout(timeoutId);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     document.getElementById('network-status')?.classList.add('hidden');
     return res;
   } catch (err) {
+    if (timeoutId) clearTimeout(timeoutId);
     if (retries > 0 && err.name !== 'AbortError') {
       const statusEl = document.getElementById('network-status');
       if (statusEl) {
@@ -422,23 +437,33 @@ function updateStopsOnMap(centerPoint = map.getCenter()) {
     const isFav = favorites.includes(stop.stop_id);
     const isSelected = currentStop?.stop_id === stop.stop_id;
     let marker;
-    
+
     if (i < markers.length) {
       marker = markers[i];
+      const prevStopId = marker.stopData?.stop_id;
+      const needsUpdate = prevStopId !== stop.stop_id;
+
       marker.setMap(map);
-      marker.setPosition({ lat: stop.stop_lat, lng: stop.stop_lon });
+      if (needsUpdate) {
+        marker.setPosition({ lat: stop.stop_lat, lng: stop.stop_lon });
+      }
       marker.setIcon(getMarkerIcon(isSelected, isFav));
+
+      // Only update click listener if stop changed
+      if (needsUpdate) {
+        marker.stopData = stop;
+        google.maps.event.clearListeners(marker, 'click');
+        marker.addListener('click', () => { haptic(20); openStopSheet(stop); });
+      }
     } else {
       marker = new google.maps.Marker({
         position: { lat: stop.stop_lat, lng: stop.stop_lon },
         map, icon: getMarkerIcon(isSelected, isFav)
       });
       markers.push(marker);
+      marker.stopData = stop;
+      marker.addListener('click', () => { haptic(20); openStopSheet(stop); });
     }
-    
-    marker.stopData = stop;
-    google.maps.event.clearListeners(marker, 'click');
-    marker.addListener('click', () => { haptic(20); openStopSheet(stop); });
   });
   
   for (let i = nearby.length; i < markers.length; i++) markers[i].setMap(null);
@@ -506,11 +531,11 @@ async function openStopSheet(stop) {
     }
 
     content.innerHTML = currentDepartures.map((visit, index) => {
-      const line = visit.lineref || '?';
-      const dest = visit.destinationdisplay || 'Unknown';
+      const line = escapeHtml(visit.lineref || '?');
+      const dest = escapeHtml(visit.destinationdisplay || 'Unknown');
       const tripRef = visit.__tripref;
       const isLive = !!tripRef;
-      
+
       let timeDiff = 0;
       const now = new Date();
       if (typeof visit.expectedarrivaltime === 'number') {
@@ -518,11 +543,11 @@ async function openStopSheet(stop) {
       } else if (visit.expectedarrivaltime) {
         timeDiff = Math.round((new Date(visit.expectedarrivaltime) - now) / 60000);
       }
-      
+
       const timeDisplay = timeDiff <= 0 ? 'Now' : `${timeDiff} min`;
       const timeClass = getTimeClass(timeDiff);
       const rowStyle = isLive ? '' : 'style="opacity: 0.6; cursor: default;"';
-      
+
       return `
         <div class="arrival-item" data-index="${index}" ${rowStyle}>
           <div class="arrival-route">
@@ -653,7 +678,7 @@ searchInput?.addEventListener('input', debounce((e) => {
   
   if (filtered.length > 0) {
     searchResults.innerHTML = filtered.map(stop => `
-      <div class="search-result-item" data-stop-id="${stop.stop_id}">
+      <div class="search-result-item" data-stop-id="${escapeHtml(stop.stop_id)}">
         <div class="search-result-icon">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/>
@@ -661,8 +686,8 @@ searchInput?.addEventListener('input', debounce((e) => {
           </svg>
         </div>
         <div class="search-result-text">
-          <h4>${stop.stop_name}</h4>
-          <p>Stop #${stop.stop_id}</p>
+          <h4>${escapeHtml(stop.stop_name)}</h4>
+          <p>Stop #${escapeHtml(stop.stop_id)}</p>
         </div>
       </div>
     `).join('');
@@ -843,6 +868,27 @@ function toggleGeolocation() {
     CONFIG.GEO.OPTIONS
   );
 }
+
+// Pause GPS tracking when app is backgrounded to save battery
+let wasTrackingBeforeHidden = false;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    // App going to background - pause GPS
+    if (watchId !== null) {
+      wasTrackingBeforeHidden = true;
+      navigator.geolocation.clearWatch(watchId);
+      watchId = null;
+    }
+    // Also stop live tracking to save battery
+    stopLiveTracking();
+  } else {
+    // App coming back - resume GPS if it was active
+    if (wasTrackingBeforeHidden) {
+      wasTrackingBeforeHidden = false;
+      toggleGeolocation();
+    }
+  }
+});
 
 // ==========================================
 // PWA
