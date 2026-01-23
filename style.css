@@ -419,7 +419,8 @@ body {
   background: var(--bg-secondary);
   border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.5);
-  transform: translateY(100%);
+  /* Use translate3d for GPU acceleration while keeping sheet hidden */
+  transform: translate3d(0, 100%, 0);
   transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1);
   max-height: 55vh;
   z-index: 20;
@@ -428,13 +429,10 @@ body {
   padding-bottom: env(safe-area-inset-bottom, 0px);
   border-top: 2px solid var(--accent);
   will-change: transform;
-  /* GPU acceleration for smoother animations */
-  -webkit-transform: translateZ(0);
-  transform: translateZ(0);
 }
 
 .bottom-sheet.visible {
-  transform: translateY(0);
+  transform: translate3d(0, 0, 0);
 }
 
 /* Drag Handle */

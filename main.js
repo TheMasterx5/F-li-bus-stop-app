@@ -550,7 +550,7 @@ function closeSheet() {
   const sheet = document.getElementById('stop-sheet');
   sheet.style.transition = 'transform 0.3s cubic-bezier(0.32, 0.72, 0, 1)';
   sheet.classList.remove('visible');
-  sheet.style.transform = 'translateY(100%)';
+  sheet.style.transform = 'translate3d(0, 100%, 0)';
 
   // Use transitionend for more reliable cleanup instead of setTimeout
   const onTransitionEnd = () => {
@@ -768,7 +768,7 @@ document.addEventListener('touchmove', (e) => {
   
   // Only allow dragging down (positive deltaY)
   if (deltaY > 0) {
-    stopSheet.style.transform = `translateY(${deltaY}px)`;
+    stopSheet.style.transform = `translate3d(0, ${deltaY}px, 0)`;
   }
 }, { passive: true });
 
@@ -784,7 +784,7 @@ document.addEventListener('touchend', () => {
     closeSheet();
   } else {
     // Snap back to open position
-    stopSheet.style.transform = 'translateY(0)';
+    stopSheet.style.transform = 'translate3d(0, 0, 0)';
   }
 });
 
