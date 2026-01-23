@@ -2,8 +2,7 @@
    Föli Transit - Design System
    =========================================== */
 
-/* Inter Font */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+/* Inter Font - loaded async via link preload in HTML for better performance */
 
 /* ===========================================
    CSS Variables - Color System
@@ -69,6 +68,8 @@ html, body {
   height: 100%;
   overflow: hidden;
   overscroll-behavior-y: contain;
+  /* Prevent 300ms tap delay on mobile */
+  touch-action: manipulation;
 }
 
 body {
@@ -142,6 +143,7 @@ body {
   opacity: 1;
   transform: translateX(0);
   transition: opacity 0.25s ease, transform 0.25s ease;
+  will-change: opacity, transform, bottom;
 }
 
 .fab-container.map-interacting {
@@ -240,6 +242,7 @@ body {
   flex-direction: column;
   opacity: 1;
   transition: opacity 0.3s ease;
+  will-change: opacity;
 }
 
 .search-overlay.hidden {
@@ -255,6 +258,8 @@ body {
   display: none;
   flex-direction: column;
   justify-content: flex-end;
+  /* Smooth momentum scrolling on iOS */
+  -webkit-overflow-scrolling: touch;
 }
 
 .search-results.active {
@@ -422,6 +427,10 @@ body {
   flex-direction: column;
   padding-bottom: env(safe-area-inset-bottom, 0px);
   border-top: 2px solid var(--accent);
+  will-change: transform;
+  /* GPU acceleration for smoother animations */
+  -webkit-transform: translateZ(0);
+  transform: translateZ(0);
 }
 
 .bottom-sheet.visible {
@@ -555,6 +564,8 @@ body {
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 8px 0;
+  /* Smooth momentum scrolling on iOS */
+  -webkit-overflow-scrolling: touch;
 }
 
 /* Arrival Row */

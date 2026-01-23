@@ -58,13 +58,16 @@ let currentDepartures = [];
 let currentStop = null;
 let currentPos = CONFIG.MAP.DEFAULT_POS;
 let favorites = JSON.parse(localStorage.getItem('foliFavorites')) || [];
-let watchId = null; 
+let watchId = null;
 let isMapReady = false;
 let wakeLock = null;
 let liveTrackingInterval = null;
 let stopFetchController = null;
 let liveDataController = null;
 let deferredPrompt = null;
+
+// Cached marker icons to avoid recreation on every update
+const markerIconCache = new Map();
 
 // ==========================================
 // UTILITIES
@@ -275,34 +278,37 @@ async function startLiveTracking(tripRef) {
       const res = await fetch(CONFIG.URLS.LIVE_VM);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      
+
       let vehicle = null;
       if (data.result?.vehicles) {
         vehicle = Object.values(data.result.vehicles).find(v => v.__tripref === tripRef);
       }
-      
+
       if (vehicle?.latitude && vehicle?.longitude) {
         const pos = { lat: vehicle.latitude, lng: vehicle.longitude };
         const rotation = vehicle.bearing || 0;
 
-        if (!activeBusMarker) {
-          activeBusMarker = new google.maps.Marker({
-            position: pos, map,
-            title: `Bus ${vehicle.publishedlinename || vehicle.lineref} → ${vehicle.destinationname || 'Unknown'}`,
-            icon: {
-              path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
-              scale: 7, fillColor: "#22c55e", fillOpacity: 1,
-              strokeWeight: 2, strokeColor: "white", rotation
-            },
-            zIndex: 1000
-          });
-          map.panTo(pos);
-        } else {
-          activeBusMarker.setPosition(pos);
-          const icon = activeBusMarker.getIcon();
-          icon.rotation = rotation;
-          activeBusMarker.setIcon(icon);
-        }
+        // Use requestAnimationFrame for smoother marker updates
+        requestAnimationFrame(() => {
+          if (!activeBusMarker) {
+            activeBusMarker = new google.maps.Marker({
+              position: pos, map,
+              title: `Bus ${vehicle.publishedlinename || vehicle.lineref} → ${vehicle.destinationname || 'Unknown'}`,
+              icon: {
+                path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
+                scale: 7, fillColor: "#22c55e", fillOpacity: 1,
+                strokeWeight: 2, strokeColor: "white", rotation
+              },
+              zIndex: 1000
+            });
+            map.panTo(pos);
+          } else {
+            activeBusMarker.setPosition(pos);
+            const icon = activeBusMarker.getIcon();
+            icon.rotation = rotation;
+            activeBusMarker.setIcon(icon);
+          }
+        });
       }
     } catch (err) { handleError("Live Tracker", err); }
   };
@@ -340,6 +346,7 @@ async function fetchStops() {
     handleError("GTFS Fetch", err);
   } finally {
     loader?.classList.add('hidden');
+    stopFetchController = null; // Cleanup controller reference
   }
 }
 
@@ -348,7 +355,14 @@ function processStops(data) {
 }
 
 function getMarkerIcon(isSelected, isFavorite) {
-  return {
+  // Cache key based on state
+  const key = `${isSelected ? 's' : ''}${isFavorite ? 'f' : 'n'}`;
+
+  if (markerIconCache.has(key)) {
+    return markerIconCache.get(key);
+  }
+
+  const icon = {
     path: google.maps.SymbolPath.CIRCLE,
     fillColor: isSelected ? '#22c55e' : (isFavorite ? '#fbbf24' : '#3b82f6'),
     fillOpacity: 1,
@@ -356,6 +370,9 @@ function getMarkerIcon(isSelected, isFavorite) {
     strokeWeight: 2,
     scale: isSelected ? 12 : (isFavorite ? 10 : 8),
   };
+
+  markerIconCache.set(key, icon);
+  return icon;
 }
 
 function updateStopsOnMap(centerPoint = map.getCenter()) {
@@ -485,12 +502,14 @@ async function openStopSheet(stop) {
           </div>
         </div>`;
     }).join('');
-  } catch (err) { 
+  } catch (err) {
     handleError("Live Data", err);
     content.innerHTML = `
       <div style="padding: 40px 20px; text-align: center; color: var(--text-muted);">
         <p>Failed to load departures</p>
       </div>`;
+  } finally {
+    liveDataController = null; // Cleanup controller reference
   }
 }
 
@@ -499,12 +518,22 @@ function closeSheet() {
   sheet.style.transition = 'transform 0.3s cubic-bezier(0.32, 0.72, 0, 1)';
   sheet.classList.remove('visible');
   sheet.style.transform = 'translateY(100%)';
-  
-  // Reset after animation completes
-  setTimeout(() => {
+
+  // Use transitionend for more reliable cleanup instead of setTimeout
+  const onTransitionEnd = () => {
     sheet.style.transform = '';
-  }, 300);
-  
+    sheet.removeEventListener('transitionend', onTransitionEnd);
+  };
+  sheet.addEventListener('transitionend', onTransitionEnd);
+
+  // Fallback timeout in case transitionend doesn't fire
+  setTimeout(() => {
+    sheet.removeEventListener('transitionend', onTransitionEnd);
+    if (!sheet.classList.contains('visible')) {
+      sheet.style.transform = '';
+    }
+  }, 350);
+
   document.querySelector('.fab-container')?.classList.remove('sheet-open');
   currentStop = null;
   releaseWakeLock();
@@ -710,10 +739,10 @@ document.addEventListener('touchmove', (e) => {
 document.addEventListener('touchend', () => {
   if (!isDragging) return;
   isDragging = false;
-  
-  stopSheet.style.transition = '';
+
+  stopSheet.style.transition = 'transform 0.3s cubic-bezier(0.32, 0.72, 0, 1)';
   const deltaY = currentY - startY;
-  
+
   // If dragged more than 80px down, close the sheet
   if (deltaY > 80) {
     closeSheet();
@@ -726,9 +755,13 @@ document.addEventListener('touchend', () => {
 // ==========================================
 // GEOLOCATION
 // ==========================================
+// Debounced version to prevent excessive map updates from geolocation
+let lastGeoUpdate = 0;
+const GEO_UPDATE_THROTTLE = 2000; // Only update stops every 2 seconds max
+
 function toggleGeolocation() {
   const btn = document.getElementById('location-btn');
-  
+
   if (watchId !== null) {
     navigator.geolocation.clearWatch(watchId);
     watchId = null;
@@ -737,13 +770,13 @@ function toggleGeolocation() {
     userMarker = null;
     return;
   }
-  
+
   btn?.classList.add('active');
   watchId = navigator.geolocation.watchPosition(
     (pos) => {
       const latLng = new google.maps.LatLng(pos.coords.latitude, pos.coords.longitude);
       currentPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-      
+
       if (!userMarker) {
         userMarker = new google.maps.Marker({
           position: latLng, map, title: "You",
@@ -756,13 +789,19 @@ function toggleGeolocation() {
         });
         map.setCenter(latLng);
         map.setZoom(16);
+        updateStopsOnMap();
       } else {
         userMarker.setPosition(latLng);
+        // Throttle stop updates to prevent jank during continuous position updates
+        const now = Date.now();
+        if (now - lastGeoUpdate > GEO_UPDATE_THROTTLE) {
+          lastGeoUpdate = now;
+          updateStopsOnMap();
+        }
       }
-      updateStopsOnMap();
     },
-    (err) => { 
-      console.warn(err); 
+    (err) => {
+      console.warn(err);
       btn?.classList.remove('active');
     },
     CONFIG.GEO.OPTIONS

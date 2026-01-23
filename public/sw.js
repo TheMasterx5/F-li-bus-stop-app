@@ -1,5 +1,5 @@
-const CACHE_NAME = 'foli-cache-v3';
-const DATA_CACHE = 'foli-data-cache';
+const CACHE_NAME = 'foli-cache-v4';
+const DATA_CACHE = 'foli-data-cache-v2';
 const ASSETS = [
   '/',
   '/index.html',
@@ -9,8 +9,23 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (e) => {
+  // Skip waiting to activate new SW immediately
+  self.skipWaiting();
   e.waitUntil(
     caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
+  );
+});
+
+// Clean up old caches on activation
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    caches.keys().then((cacheNames) => {
+      return Promise.all(
+        cacheNames
+          .filter((name) => name !== CACHE_NAME && name !== DATA_CACHE)
+          .map((name) => caches.delete(name))
+      );
+    }).then(() => self.clients.claim())
   );
 });
 
