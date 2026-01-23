@@ -612,6 +612,26 @@ function closeSearch() {
   searchOverlay.classList.add('hidden');
   searchInput.value = '';
   searchResults.classList.remove('active');
+  // Reset overlay dimensions
+  searchOverlay.style.height = '';
+  searchOverlay.style.bottom = '';
+}
+
+// Handle iOS keyboard - resize overlay when keyboard opens
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', () => {
+    if (!searchOverlay.classList.contains('hidden')) {
+      const keyboardHeight = window.innerHeight - window.visualViewport.height;
+      searchOverlay.style.height = `${window.visualViewport.height}px`;
+      searchOverlay.style.bottom = `${keyboardHeight}px`;
+    }
+  });
+
+  window.visualViewport.addEventListener('scroll', () => {
+    if (!searchOverlay.classList.contains('hidden')) {
+      searchOverlay.style.bottom = `${window.innerHeight - window.visualViewport.height - window.visualViewport.offsetTop}px`;
+    }
+  });
 }
 
 searchBtn?.addEventListener('click', openSearch);
