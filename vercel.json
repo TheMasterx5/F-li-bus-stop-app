@@ -1,0 +1,7 @@
+{
+  "rewrites": [
+    { "source": "/siri/sm/:match*", "destination": "https://data.foli.fi/siri/sm/:match*" },
+    { "source": "/siri/vm/:match*", "destination": "https://data.foli.fi/siri/vm/:match*" },
+    { "source": "/gtfs/:match*", "destination": "https://data.foli.fi/gtfs/:match*" }
+  ]
+}

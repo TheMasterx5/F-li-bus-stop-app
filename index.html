@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1a1d2e">
+  <title>Föli Transit - Find Your Bus</title>
+  <meta name="description" content="Real-time bus arrivals and stop information for Turku public transit">
+  
+  <!-- PWA -->
+  <link rel="manifest" href="/manifest.json">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Föli">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  
+  <!-- Styles -->
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <!-- Network Status -->
+    <div id="network-status" class="network-status hidden">Reconnecting...</div>
+    
+    <!-- Map Container -->
+    <div id="map"></div>
+
+    <!-- Floating Action Buttons (bottom-right) -->
+    <div class="fab-container">
+      <button class="fab-btn" id="refresh-btn" aria-label="Refresh data">
+        <svg class="fab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+          <path d="M3 3v5h5"/>
+          <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+          <path d="M16 16h5v5"/>
+        </svg>
+      </button>
+      <button class="fab-btn" id="location-btn" aria-label="Find my location">
+        <svg class="fab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M12 2v2m0 16v2M2 12h2m16 0h2"/>
+          <circle cx="12" cy="12" r="8"/>
+        </svg>
+      </button>
+      <button class="fab-btn fab-primary" id="search-btn" aria-label="Search stops">
+        <svg class="fab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="8"/>
+          <path d="m21 21-4.3-4.3"/>
+        </svg>
+      </button>
+    </div>
+    
+    <!-- Search Overlay (separate from buttons) -->
+    <div class="search-overlay hidden" id="search-overlay">
+      <div class="search-results" id="search-results"></div>
+      <div class="search-input-wrapper">
+        <svg class="search-input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="8"/>
+          <path d="m21 21-4.3-4.3"/>
+        </svg>
+        <input 
+          type="text" 
+          class="search-input" 
+          id="search-input"
+          placeholder="Search stops..." 
+          autocomplete="off"
+          aria-label="Search for bus stops"
+        >
+        <button class="search-close-btn" id="search-close-btn" aria-label="Close search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M18 6 6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Loader -->
+    <div id="loader" class="loader hidden">Loading Föli Data...</div>
+
+    <!-- Bottom Sheet -->
+    <div class="bottom-sheet" id="stop-sheet">
+      <div class="drag-handle" id="drag-handle">
+        <div class="drag-handle-bar"></div>
+      </div>
+      
+      <div class="stop-header">
+        <div class="stop-info">
+          <h2 id="sheet-stop-name">Stop Name</h2>
+          <div class="stop-meta">
+            <span class="stop-distance" id="stop-distance"></span>
+            <button class="go-btn" id="go-btn">
+              Go
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="m7 7 10 10M7 17V7h10"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div class="stop-actions">
+          <button class="action-btn" id="fav-btn" aria-label="Add to favorites">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+            </svg>
+          </button>
+          <button class="action-btn" id="close-sheet" aria-label="Close">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M18 6 6 18M6 6l12 12"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="arrivals-container" id="sheet-content">
+        <!-- Arrivals will be injected here -->
+      </div>
+
+      <div class="sheet-footer">
+        <p>Uses public Föli GTFS &amp; SIRI data</p>
+      </div>
+    </div>
+
+    <!-- Install Banner -->
+    <div id="install-banner" class="install-banner hidden">
+      <div class="install-text">Add Föli to Home Screen?</div>
+      <div class="install-actions">
+        <button id="install-btn" class="install-btn-primary">Add</button>
+        <button id="close-install" class="install-btn-secondary">Later</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/main.js"></script>
+</body>
+</html>

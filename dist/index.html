@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>Föli Bus Stops Map</title>
+    <link rel="manifest" href="/assets/manifest-CEXIL4Zr.json">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Föli Map">
+    <link rel="apple-touch-icon" href="/icon-192.png">
+    <script type="module" crossorigin src="/assets/index-D5YQTm3d.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-2vXB7inQ.css">
+  </head>
+  <body>
+    <div id="app">
+      <div id="network-status" class="hidden">Reconnecting...</div>
+      
+      <div id="install-banner" class="hidden">
+        <div style="font-size: 0.875rem;">Add Föli Map to Home Screen?</div>
+        <div style="display:flex; gap:0.5rem;">
+          <button id="install-btn">Add</button>
+          <button id="close-install" style="background:none; border:1px solid #444;">Later</button>
+        </div>
+      </div>
+
+      <div id="top-bar">
+        <input type="text" id="search-input" placeholder="Search stops..." />
+        <button id="location-btn" class="icon-btn" title="Use My Location">📍</button>
+        <button id="refresh-btn" class="icon-btn" title="Refresh">↻</button>
+      </div>
+      <div id="map"></div>
+      <div id="loader" class="hidden">Loading Föli Data...</div>
+      
+      <div id="stop-sheet" class="hidden">
+        <div class="sheet-handle" id="sheet-handle"></div>
+        <div class="sheet-header">
+          <div style="flex:1;">
+             <h2 id="sheet-stop-name">Stop Name</h2>
+          </div>
+          <button id="fav-btn">★</button>
+          <button id="close-sheet">×</button>
+        </div>
+        <div id="sheet-content"></div>
+        <div class="footer-note">Uses public Föli GTFS & SIRI data</div>
+      </div>
+    </div>
+  </body>
+</html>
