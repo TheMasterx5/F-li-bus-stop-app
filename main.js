@@ -711,13 +711,16 @@ let startY = 0;
 let currentY = 0;
 
 stopSheet?.addEventListener('touchstart', (e) => {
+  // Don't interfere with button taps
+  if (e.target.closest('button')) return;
+
   // Only allow drag from the header area (top 100px of sheet)
   const touch = e.touches[0];
   const rect = stopSheet.getBoundingClientRect();
   const touchY = touch.clientY - rect.top;
-  
+
   if (touchY > 100) return; // Only drag from top area (handle + header)
-  
+
   isDragging = true;
   startY = touch.clientY;
   currentY = startY;
