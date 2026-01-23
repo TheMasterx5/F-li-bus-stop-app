@@ -258,29 +258,7 @@ body {
   pointer-events: none;
 }
 
-/* Search Results - takes up available space, scrolls, displays from bottom */
-.search-results {
-  flex: 1;
-  overflow-y: auto;
-  padding: calc(16px + env(safe-area-inset-top, 0px)) 16px 12px;
-  display: none;
-  flex-direction: column;
-  justify-content: flex-end;
-  /* Smooth momentum scrolling on iOS */
-  -webkit-overflow-scrolling: touch;
-}
-
-.search-results.active {
-  display: flex;
-}
-
-/* Spacer when no results - pushes input to bottom */
-.search-overlay:not(.has-results)::before {
-  content: '';
-  flex: 1;
-}
-
-/* Search Input Wrapper - fixed at bottom */
+/* Search Input Wrapper - fixed at top */
 .search-input-wrapper {
   display: flex;
   align-items: center;
@@ -290,8 +268,25 @@ body {
   padding: 0 16px;
   gap: 12px;
   margin: 16px;
-  margin-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  margin-top: calc(16px + env(safe-area-inset-top, 0px));
   flex-shrink: 0;
+}
+
+/* Search Results - takes up remaining space, scrolls from top */
+.search-results {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 16px 16px;
+  padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  /* Smooth momentum scrolling on iOS */
+  -webkit-overflow-scrolling: touch;
+}
+
+.search-results.active {
+  display: flex;
 }
 
 .search-input-icon {
