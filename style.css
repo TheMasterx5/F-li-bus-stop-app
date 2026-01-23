@@ -261,18 +261,15 @@ body {
 /* Search Results - fills space above input, displays from bottom */
 .search-results {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding: calc(16px + env(safe-area-inset-top, 0px)) 16px 8px;
-  display: none;
+  display: flex;
   flex-direction: column;
   justify-content: flex-end;
   gap: 8px;
   /* Smooth momentum scrolling on iOS */
   -webkit-overflow-scrolling: touch;
-}
-
-.search-results.active {
-  display: flex;
 }
 
 /* Search Input Wrapper - fixed at bottom for reachability */
