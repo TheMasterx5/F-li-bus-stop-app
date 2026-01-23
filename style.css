@@ -51,8 +51,9 @@
   /* Typography */
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, sans-serif;
   
-  /* App height for mobile */
+  /* App height for mobile - dvh for iOS, vh fallback */
   --app-height: 100vh;
+  --app-height: 100dvh;
 }
 
 /* ===========================================
@@ -66,6 +67,9 @@
 
 html, body {
   height: 100%;
+  /* Use dvh for iOS, with fallback */
+  min-height: 100vh;
+  min-height: 100dvh;
   overflow: hidden;
   overscroll-behavior-y: contain;
   /* Prevent 300ms tap delay on mobile */
@@ -88,9 +92,13 @@ body {
    App Container
    =========================================== */
 .app {
-  position: relative;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
   width: 100%;
-  height: var(--app-height);
+  height: 100%;
   overflow: hidden;
 }
 
