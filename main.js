@@ -1,5 +1,4 @@
 import './style.css';
-import { createVehicleAnimator } from './vehicleAnimator.js';
 
 // ==========================================
 // CONFIGURATION
@@ -225,15 +224,20 @@ function releaseWakeLock() {
   }
 }
 
+// Animation state for smooth bus movement
+let busAnimationState = null;
+let busAnimationFrameId = null;
+
 function stopLiveTracking() {
   if (liveTrackingInterval) {
     clearTimeout(liveTrackingInterval);
     liveTrackingInterval = null;
   }
-  if (vehicleAnimator) {
-    vehicleAnimator.reset();
-    vehicleAnimator = null;
+  if (busAnimationFrameId) {
+    cancelAnimationFrame(busAnimationFrameId);
+    busAnimationFrameId = null;
   }
+  busAnimationState = null;
   if (activeBusMarker) {
     activeBusMarker.setMap(null);
     activeBusMarker = null;
@@ -322,8 +326,20 @@ function drawRouteLine(encodedPath) {
   map.fitBounds(bounds);
 }
 
-// Vehicle animator instance (persists between tracking sessions for cleanup)
-let vehicleAnimator = null;
+// Cubic ease-out for smooth animation
+function easeOutCubic(t) {
+  return 1 - Math.pow(1 - t, 3);
+}
+
+// Calculate bearing between two points
+function calculateBearing(lat1, lng1, lat2, lng2) {
+  const dLng = ((lng2 - lng1) * Math.PI) / 180;
+  const lat1Rad = (lat1 * Math.PI) / 180;
+  const lat2Rad = (lat2 * Math.PI) / 180;
+  const y = Math.sin(dLng) * Math.cos(lat2Rad);
+  const x = Math.cos(lat1Rad) * Math.sin(lat2Rad) - Math.sin(lat1Rad) * Math.cos(lat2Rad) * Math.cos(dLng);
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
 
 async function startLiveTracking(tripRef) {
   stopLiveTracking();
@@ -332,20 +348,44 @@ async function startLiveTracking(tripRef) {
   let stationaryCount = 0;
   const BASE_INTERVAL = 5000;
   const MAX_INTERVAL = 15000;
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const targetFps = prefersReducedMotion ? 10 : 30;
+  const frameInterval = 1000 / targetFps;
+  let lastFrameTime = 0;
 
-  // Create animator with callback to update marker position smoothly
-  vehicleAnimator = createVehicleAnimator({
-    duration: BASE_INTERVAL, // Match base poll interval
-    onUpdate: ({ lat, lng, bearing }) => {
-      if (!activeBusMarker) return;
-      activeBusMarker.setPosition({ lat, lng });
-      if (bearing !== null) {
-        const icon = activeBusMarker.getIcon();
+  // Animation loop for smooth movement
+  function animateBus(timestamp) {
+    if (!busAnimationState || !activeBusMarker) {
+      busAnimationFrameId = requestAnimationFrame(animateBus);
+      return;
+    }
+
+    // Frame rate limiting
+    if (timestamp - lastFrameTime < frameInterval) {
+      busAnimationFrameId = requestAnimationFrame(animateBus);
+      return;
+    }
+    lastFrameTime = timestamp;
+
+    const { fromLat, fromLng, toLat, toLng, startTime, duration, bearing } = busAnimationState;
+    const elapsed = timestamp - startTime;
+    const rawProgress = Math.min(elapsed / duration, 1);
+    const progress = prefersReducedMotion ? 1 : easeOutCubic(rawProgress);
+
+    const lat = fromLat + (toLat - fromLat) * progress;
+    const lng = fromLng + (toLng - fromLng) * progress;
+
+    activeBusMarker.setPosition({ lat, lng });
+    if (bearing !== null) {
+      const icon = activeBusMarker.getIcon();
+      if (icon.rotation !== bearing) {
         icon.rotation = bearing;
         activeBusMarker.setIcon(icon);
       }
     }
-  });
+
+    busAnimationFrameId = requestAnimationFrame(animateBus);
+  }
 
   const scheduleNext = (interval) => {
     liveTrackingInterval = setTimeout(updatePosition, interval);
@@ -378,11 +418,37 @@ async function startLiveTracking(tripRef) {
           stationaryCount++;
         }
 
-        // Increase interval if stationary, up to max
         const nextInterval = Math.min(BASE_INTERVAL + (stationaryCount * 2000), MAX_INTERVAL);
 
-        // Feed new position to animator (it will interpolate smoothly)
-        vehicleAnimator.updatePosition(pos.lat, pos.lng, apiBearing);
+        // Update animation state
+        const now = performance.now();
+        if (!busAnimationState) {
+          // First position - no animation needed
+          busAnimationState = {
+            fromLat: pos.lat, fromLng: pos.lng,
+            toLat: pos.lat, toLng: pos.lng,
+            startTime: now, duration: nextInterval,
+            bearing: apiBearing
+          };
+        } else {
+          // Calculate current interpolated position as new "from"
+          const elapsed = now - busAnimationState.startTime;
+          const rawProgress = Math.min(elapsed / busAnimationState.duration, 1);
+          const progress = prefersReducedMotion ? 1 : easeOutCubic(rawProgress);
+          const currentLat = busAnimationState.fromLat + (busAnimationState.toLat - busAnimationState.fromLat) * progress;
+          const currentLng = busAnimationState.fromLng + (busAnimationState.toLng - busAnimationState.fromLng) * progress;
+
+          // Calculate bearing from movement if moved enough (~5 meters)
+          const dist = getDistanceFromLatLonInKm(currentLat, currentLng, pos.lat, pos.lng) * 1000;
+          const newBearing = dist > 5 ? calculateBearing(currentLat, currentLng, pos.lat, pos.lng) : busAnimationState.bearing;
+
+          busAnimationState = {
+            fromLat: currentLat, fromLng: currentLng,
+            toLat: pos.lat, toLng: pos.lng,
+            startTime: now, duration: nextInterval,
+            bearing: newBearing !== null ? newBearing : apiBearing
+          };
+        }
 
         // Create marker on first position update
         if (!activeBusMarker) {
@@ -397,8 +463,8 @@ async function startLiveTracking(tripRef) {
             zIndex: 1000
           });
           map.panTo(pos);
-          // Start animation loop after marker is created
-          vehicleAnimator.start();
+          // Start animation loop
+          busAnimationFrameId = requestAnimationFrame(animateBus);
         }
 
         scheduleNext(nextInterval);
@@ -409,7 +475,6 @@ async function startLiveTracking(tripRef) {
       }
     } catch (err) {
       handleError("Live Tracker", err);
-      // On error, retry with longer interval
       scheduleNext(MAX_INTERVAL);
     }
   };
