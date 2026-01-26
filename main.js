@@ -520,6 +520,7 @@ function updateStopsOnMap(centerPoint = map.getCenter()) {
         marker.setPosition({ lat: stop.stop_lat, lng: stop.stop_lon });
       }
       marker.setIcon(getMarkerIcon(isSelected, isFav));
+      marker.setMap(map); // Ensure marker is visible (may have been hidden)
 
       // Only update click listener if stop changed
       if (needsUpdate) {
@@ -530,7 +531,8 @@ function updateStopsOnMap(centerPoint = map.getCenter()) {
     } else {
       marker = new google.maps.Marker({
         position: { lat: stop.stop_lat, lng: stop.stop_lon },
-        icon: getMarkerIcon(isSelected, isFav)
+        icon: getMarkerIcon(isSelected, isFav),
+        map // Add marker to map
       });
       markers.push(marker);
       marker.stopData = stop;
