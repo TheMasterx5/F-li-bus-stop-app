@@ -495,7 +495,6 @@ function updateStopsOnMap(centerPoint = map.getCenter()) {
       const prevStopId = marker.stopData?.stop_id;
       const needsUpdate = prevStopId !== stop.stop_id;
 
-      marker.setMap(map);
       if (needsUpdate) {
         marker.setPosition({ lat: stop.stop_lat, lng: stop.stop_lon });
       }
@@ -510,7 +509,7 @@ function updateStopsOnMap(centerPoint = map.getCenter()) {
     } else {
       marker = new google.maps.Marker({
         position: { lat: stop.stop_lat, lng: stop.stop_lon },
-        map, icon: getMarkerIcon(isSelected, isFav)
+        icon: getMarkerIcon(isSelected, isFav)
       });
       markers.push(marker);
       marker.stopData = stop;
