@@ -1,4 +1,5 @@
 import './style.css';
+import { createVehicleAnimator } from './vehicleAnimator.js';
 
 // ==========================================
 // CONFIGURATION
@@ -229,6 +230,10 @@ function stopLiveTracking() {
     clearTimeout(liveTrackingInterval);
     liveTrackingInterval = null;
   }
+  if (vehicleAnimator) {
+    vehicleAnimator.reset();
+    vehicleAnimator = null;
+  }
   if (activeBusMarker) {
     activeBusMarker.setMap(null);
     activeBusMarker = null;
@@ -317,6 +322,9 @@ function drawRouteLine(encodedPath) {
   map.fitBounds(bounds);
 }
 
+// Vehicle animator instance (persists between tracking sessions for cleanup)
+let vehicleAnimator = null;
+
 async function startLiveTracking(tripRef) {
   stopLiveTracking();
 
@@ -324,6 +332,20 @@ async function startLiveTracking(tripRef) {
   let stationaryCount = 0;
   const BASE_INTERVAL = 5000;
   const MAX_INTERVAL = 15000;
+
+  // Create animator with callback to update marker position smoothly
+  vehicleAnimator = createVehicleAnimator({
+    duration: BASE_INTERVAL, // Match base poll interval
+    onUpdate: ({ lat, lng, bearing }) => {
+      if (!activeBusMarker) return;
+      activeBusMarker.setPosition({ lat, lng });
+      if (bearing !== null) {
+        const icon = activeBusMarker.getIcon();
+        icon.rotation = bearing;
+        activeBusMarker.setIcon(icon);
+      }
+    }
+  });
 
   const scheduleNext = (interval) => {
     liveTrackingInterval = setTimeout(updatePosition, interval);
@@ -342,7 +364,7 @@ async function startLiveTracking(tripRef) {
 
       if (vehicle?.latitude && vehicle?.longitude) {
         const pos = { lat: vehicle.latitude, lng: vehicle.longitude };
-        const rotation = vehicle.bearing || 0;
+        const apiBearing = vehicle.bearing || 0;
 
         // Check if vehicle moved (adaptive polling)
         const moved = !lastPos ||
@@ -359,26 +381,25 @@ async function startLiveTracking(tripRef) {
         // Increase interval if stationary, up to max
         const nextInterval = Math.min(BASE_INTERVAL + (stationaryCount * 2000), MAX_INTERVAL);
 
-        requestAnimationFrame(() => {
-          if (!activeBusMarker) {
-            activeBusMarker = new google.maps.Marker({
-              position: pos, map,
-              title: `Bus ${vehicle.publishedlinename || vehicle.lineref} → ${vehicle.destinationname || 'Unknown'}`,
-              icon: {
-                path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
-                scale: 7, fillColor: "#22c55e", fillOpacity: 1,
-                strokeWeight: 2, strokeColor: "white", rotation
-              },
-              zIndex: 1000
-            });
-            map.panTo(pos);
-          } else {
-            activeBusMarker.setPosition(pos);
-            const icon = activeBusMarker.getIcon();
-            icon.rotation = rotation;
-            activeBusMarker.setIcon(icon);
-          }
-        });
+        // Feed new position to animator (it will interpolate smoothly)
+        vehicleAnimator.updatePosition(pos.lat, pos.lng, apiBearing);
+
+        // Create marker on first position update
+        if (!activeBusMarker) {
+          activeBusMarker = new google.maps.Marker({
+            position: pos, map,
+            title: `Bus ${vehicle.publishedlinename || vehicle.lineref} → ${vehicle.destinationname || 'Unknown'}`,
+            icon: {
+              path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
+              scale: 7, fillColor: "#22c55e", fillOpacity: 1,
+              strokeWeight: 2, strokeColor: "white", rotation: apiBearing
+            },
+            zIndex: 1000
+          });
+          map.panTo(pos);
+          // Start animation loop after marker is created
+          vehicleAnimator.start();
+        }
 
         scheduleNext(nextInterval);
       } else {
